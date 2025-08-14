@@ -2,17 +2,21 @@ import sys
 import re
 from PyQt6.QtGui import QAction, QPainter, QPen, QBrush, QColor, QFont
 from PyQt6.QtCore import QRect, Qt, QThread, pyqtSignal, QTimer
+from random import randint
 from square import Cell
 from PyQt6.QtWidgets import *
 from sudoku import Sudoku
-from model import SudokuAI
+# SudokuAI imported dynamically when needed
 from config import config
 from settings_dialog import SettingsDialog
+from themes import ThemeManager
+from difficulty_dialog import DifficultyDialog
 import threading
 
 class SuccessOverlay(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme_manager=None):
         super().__init__(parent)
+        self.theme_manager = theme_manager
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.opacity = 0.0
         self.phase = 0  # 0 = fade in, 1 = stay, 2 = fade out
@@ -51,12 +55,21 @@ class SuccessOverlay(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         
-        # Light green overlay with opacity
-        overlay_color = QColor(46, 125, 50, int(40 * self.opacity))
+        # Get theme colors
+        if self.theme_manager:
+            theme = self.theme_manager.get_current_theme()
+            overlay_rgb = theme.success_overlay
+            text_rgb = theme.success_text
+        else:
+            overlay_rgb = (46, 125, 50)
+            text_rgb = (46, 125, 50)
+        
+        # Light overlay with opacity
+        overlay_color = QColor(overlay_rgb[0], overlay_rgb[1], overlay_rgb[2], int(40 * self.opacity))
         painter.fillRect(self.rect(), overlay_color)
         
         # Success text with fade
-        text_color = QColor(46, 125, 50, int(255 * self.opacity))
+        text_color = QColor(text_rgb[0], text_rgb[1], text_rgb[2], int(255 * self.opacity))
         painter.setPen(QPen(text_color, 2))
         font = QFont("Arial", 24, QFont.Weight.Normal)
         painter.setFont(font)
@@ -75,8 +88,9 @@ class SuccessOverlay(QWidget):
             pass
 
 class FailureOverlay(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme_manager=None):
         super().__init__(parent)
+        self.theme_manager = theme_manager
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.opacity = 0.0
         self.phase = 0  # 0 = fade in, 1 = stay, 2 = fade out
@@ -115,12 +129,21 @@ class FailureOverlay(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         
-        # Light red overlay with opacity
-        overlay_color = QColor(198, 40, 40, int(30 * self.opacity))
+        # Get theme colors
+        if self.theme_manager:
+            theme = self.theme_manager.get_current_theme()
+            overlay_rgb = theme.error_overlay
+            text_rgb = theme.error_text
+        else:
+            overlay_rgb = (198, 40, 40)
+            text_rgb = (198, 40, 40)
+        
+        # Light overlay with opacity
+        overlay_color = QColor(overlay_rgb[0], overlay_rgb[1], overlay_rgb[2], int(30 * self.opacity))
         painter.fillRect(self.rect(), overlay_color)
         
         # Error text with fade
-        text_color = QColor(198, 40, 40, int(255 * self.opacity))
+        text_color = QColor(text_rgb[0], text_rgb[1], text_rgb[2], int(255 * self.opacity))
         painter.setPen(QPen(text_color, 2))
         font = QFont("Arial", 20, QFont.Weight.Normal)
         painter.setFont(font)
@@ -153,7 +176,10 @@ class MainWindow(QMainWindow):
     
     def __init__(self):
         super().__init__()
-        self._sudoku = Sudoku(3).difficulty(0.1)
+        # Initialize theme system
+        self.theme_manager = ThemeManager(config)
+        
+        self._sudoku = Sudoku(3).difficulty(0.4)  # Start with hard puzzles
         self._solution = self._sudoku.solve()
         self.selected_cell = None
         self.selected_number = None  # For number selection mode
@@ -161,6 +187,9 @@ class MainWindow(QMainWindow):
         self.ai = None  # Initialize AI lazily
         self.game_mode = "classic"  # "classic" or "autocheck"
         self.hint_cells = set()  # Track cells filled by AI hints
+        # Register for theme changes and apply initial theme
+        self.theme_manager.register_theme_change_callback(self.on_theme_changed)
+        
         self.interface_init()
         self.sudoku_widget = QWidget()
         self.grid = QGridLayout()
@@ -172,6 +201,9 @@ class MainWindow(QMainWindow):
         main_layout.addWidget(self.ai_widget, 1)  # Less space to AI widget
         main_widget.setLayout(main_layout)
         self.setCentralWidget(main_widget)
+        
+        # Apply initial theme
+        self.apply_theme()
         
         # Set up dynamic sizing
         self.resizeEvent = self.on_window_resize
@@ -188,6 +220,9 @@ class MainWindow(QMainWindow):
         
         # Graphics overlay for celebrations
         self.graphics_overlay = None
+        
+        # Initialize AI chatbot on startup
+        self.initialize_ai()
     
     def on_window_resize(self, event):
         """Handle window resize to adjust grid size"""
@@ -241,16 +276,26 @@ class MainWindow(QMainWindow):
         medium_generate = QAction("Medium", self)
         medium_generate.triggered.connect(self.medium_generate)
         medium_generate.setCheckable(False)
-        difficult_generate = QAction("Difficult", self)
+        difficult_generate = QAction("Hard", self)
         difficult_generate.triggered.connect(self.difficult_generate)
         difficult_generate.setCheckable(False)
-        menu = self.menuBar();
+        expert_generate = QAction("Expert", self)
+        expert_generate.triggered.connect(self.expert_generate)
+        expert_generate.setCheckable(False)
+        custom_generate = QAction("Custom Difficulty...", self)
+        custom_generate.triggered.connect(self.show_custom_difficulty_dialog)
+        custom_generate.setCheckable(False)
+        menu = self.menuBar()
         new_menu_item = menu.addMenu("New")
         new_menu_item.addAction(easy_generate)
         new_menu_item.addSeparator()
         new_menu_item.addAction(medium_generate)
         new_menu_item.addSeparator()
         new_menu_item.addAction(difficult_generate)
+        new_menu_item.addSeparator()
+        new_menu_item.addAction(expert_generate)
+        new_menu_item.addSeparator()
+        new_menu_item.addAction(custom_generate)
         
         # Add settings menu
         settings_action = QAction("Settings...", self)
@@ -295,7 +340,7 @@ class MainWindow(QMainWindow):
                 current_val = self._sudoku.board[i][j]
                 # Convert None to 0 for display
                 display_val = current_val if current_val is not None else 0
-                cell = Cell(display_val, i, j, is_given)
+                cell = Cell(display_val, i, j, is_given, self.theme_manager)
                 cell.cellSelected.connect(self.on_cell_selected)
                 cell.cellRightClicked.connect(self.on_cell_right_clicked)
                 self.grid.addWidget(cell, i, j)
@@ -306,12 +351,6 @@ class MainWindow(QMainWindow):
         self.grid.setSpacing(0)
         self.grid.setContentsMargins(5, 5, 5, 5)
         self.sudoku_widget.setLayout(self.grid)
-        self.sudoku_widget.setStyleSheet("""
-            QWidget {
-                background-color: #f0f0f0;
-                border: 3px solid #333;
-            }
-        """)
         # Make grid much larger - will be set dynamically based on available space
         self.adjust_grid_size()  # Initial sizing
     
@@ -557,9 +596,9 @@ class MainWindow(QMainWindow):
         
         try:
             if is_correct:
-                self.graphics_overlay = SuccessOverlay(self)
+                self.graphics_overlay = SuccessOverlay(self, self.theme_manager)
             else:
-                self.graphics_overlay = FailureOverlay(self)
+                self.graphics_overlay = FailureOverlay(self, self.theme_manager)
             
             # Make sure overlay covers the entire window
             self.graphics_overlay.setGeometry(0, 0, self.width(), self.height())
@@ -641,8 +680,16 @@ class MainWindow(QMainWindow):
                     return
                 
                 self.ai_status.setText("Initializing Arlo...")
-                self.ai = SudokuAI()
-                self.ai_status.setText("Arlo ready")
+                # Dynamic import to avoid loading AI libraries at startup
+                try:
+                    from model import SudokuAI
+                    self.ai = SudokuAI()
+                    self.ai_status.setText("Arlo ready")
+                except ImportError as e:
+                    self.ai_status.setText("AI dependencies not available")
+                    self.ai_status.setStyleSheet("color: orange; font-size: 10px;")
+                    self.show_ai_unavailable_message()
+                    return
                 self.ai_status.setStyleSheet("color: green; font-size: 10px;")
             except Exception as e:
                 error_msg = str(e)
@@ -666,12 +713,29 @@ class MainWindow(QMainWindow):
         # Add loading message to chat
         self.chat_display.append(f"<i>Arlo is analyzing the puzzle...</i>")
         
-        # Run AI hint in separate thread
+        # Run AI hint in separate thread with timeout
         def hint_worker():
+            import signal
             try:
+                # Set up timeout handling
+                def timeout_handler(signum, frame):
+                    raise TimeoutError("AI request timed out after 30 seconds")
+                
+                if hasattr(signal, 'SIGALRM'):  # Unix systems
+                    signal.signal(signal.SIGALRM, timeout_handler)
+                    signal.alarm(30)  # 30 second timeout
+                
                 hint_data = self.ai.get_hint_with_position(self._sudoku.board, self._solution.board)
+                
+                if hasattr(signal, 'SIGALRM'):
+                    signal.alarm(0)  # Cancel timeout
+                    
                 self.hint_received.emit(hint_data)
+            except TimeoutError:
+                self.hint_error.emit("Request timed out. Please try again.")
             except Exception as e:
+                if hasattr(signal, 'SIGALRM'):
+                    signal.alarm(0)  # Cancel timeout
                 self.hint_error.emit(str(e))
         
         thread = threading.Thread(target=hint_worker)
@@ -680,12 +744,18 @@ class MainWindow(QMainWindow):
     
     def on_hint_received(self, hint_data):
         """Handle hint received from Arlo"""
-        # Remove the loading message
-        cursor = self.chat_display.textCursor()
-        cursor.movePosition(cursor.MoveOperation.End)
-        cursor.select(cursor.SelectionType.BlockUnderCursor)
-        cursor.removeSelectedText()
-        cursor.deletePreviousChar()  # Remove newline
+        # Remove the loading message safely
+        try:
+            # Get current text and remove last line if it contains "analyzing"
+            current_text = self.chat_display.toPlainText()
+            if "analyzing the puzzle..." in current_text:
+                lines = current_text.split('\n')
+                # Remove last line if it contains the loading message
+                if lines and "analyzing" in lines[-1]:
+                    lines.pop()
+                self.chat_display.setPlainText('\n'.join(lines))
+        except Exception:
+            pass  # If removal fails, continue anyway
         
         try:
             if isinstance(hint_data, dict) and 'row' in hint_data and 'col' in hint_data and 'value' in hint_data:
@@ -753,12 +823,17 @@ class MainWindow(QMainWindow):
     
     def on_chat_response(self, response):
         """Handle chat response from Arlo"""
-        # Remove the "thinking" message
-        cursor = self.chat_display.textCursor()
-        cursor.movePosition(cursor.MoveOperation.End)
-        cursor.select(cursor.SelectionType.BlockUnderCursor)
-        cursor.removeSelectedText()
-        cursor.deletePreviousChar()  # Remove newline
+        # Remove the "thinking" message safely
+        try:
+            current_text = self.chat_display.toPlainText()
+            if "thinking..." in current_text:
+                lines = current_text.split('\n')
+                # Remove last line if it contains the thinking message
+                if lines and "thinking" in lines[-1]:
+                    lines.pop()
+                self.chat_display.setPlainText('\n'.join(lines))
+        except Exception:
+            pass  # If removal fails, continue anyway
         
         formatted_response = self.markdown_to_html(response)
         self.chat_display.append(f"<b>Arlo:</b><br>{formatted_response}")
@@ -782,28 +857,52 @@ class MainWindow(QMainWindow):
                 return True
         return super().eventFilter(obj, event)
     def easy_generate(self):
-        self._sudoku = Sudoku(3).difficulty(0.2)
+        """Generate a brand new easy puzzle"""
+        self._sudoku = Sudoku(3, seed=randint(1,100)).difficulty(0.2)  # Generate completely new puzzle
         self._solution = self._sudoku.solve()
         self.selected_cell = None
         if hasattr(self, '_original_board'):
             delattr(self, '_original_board')
         self.display_sudoku()
+        
     def medium_generate(self):
-        self._sudoku = Sudoku(3).difficulty(0.4)
+        """Generate a brand new medium puzzle"""
+        self._sudoku = Sudoku(3, seed=randint(1,100)).difficulty(0.5)  # Generate completely new puzzle
         self._solution = self._sudoku.solve()
         self.selected_cell = None
         if hasattr(self, '_original_board'):
             delattr(self, '_original_board')
         self.display_sudoku()
+        
     def difficult_generate(self):
-        self._sudoku = Sudoku(3).difficulty(0.8)
+        """Generate a brand new hard puzzle"""
+        self._sudoku = Sudoku(3, seed=randint(1,100)).difficulty(0.7) # Generate completely new puzzle
         self._solution = self._sudoku.solve()
         self.selected_cell = None
         if hasattr(self, '_original_board'):
             delattr(self, '_original_board')
         self.display_sudoku()
-    def custom_generate(self, num):
-        self._sudoku = Sudoku(3).difficulty(num)
+        
+    def expert_generate(self):
+        """Generate a brand new expert puzzle"""
+        self._sudoku = Sudoku(3, seed=randint(1,100)).difficulty(0.85)  # Generate completely new puzzle
+        self._solution = self._sudoku.solve()
+        self.selected_cell = None
+        if hasattr(self, '_original_board'):
+            delattr(self, '_original_board')
+        self.display_sudoku()
+    
+    def show_custom_difficulty_dialog(self):
+        """Show custom difficulty selection dialog"""
+        dialog = DifficultyDialog(self, self.theme_manager)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            difficulty = dialog.get_difficulty()
+            self.custom_generate(difficulty)
+    
+    def custom_generate(self, difficulty_value):
+        """Generate a brand new custom difficulty puzzle"""
+        self._sudoku = Sudoku(3, seed=randint(1,100))  # Generate completely new puzzle
+        self._sudoku = self._sudoku.difficulty(difficulty_value)
         self._solution = self._sudoku.solve()
         self.selected_cell = None
         if hasattr(self, '_original_board'):
@@ -812,7 +911,8 @@ class MainWindow(QMainWindow):
     
     def show_settings(self):
         """Show the settings dialog"""
-        SettingsDialog.show_settings(self)
+        dialog = SettingsDialog(self, self.theme_manager)
+        dialog.exec()
         # Refresh AI status after settings are closed
         self.update_ai_status()
     
@@ -827,6 +927,15 @@ class MainWindow(QMainWindow):
         if reply == QMessageBox.StandardButton.Yes:
             self.show_settings()
     
+    def show_ai_unavailable_message(self):
+        """Show message about AI dependencies not being available"""
+        QMessageBox.information(
+            self, "AI Features Unavailable",
+            "AI features require additional dependencies that are not included in this build.\n\n"
+            "The core Sudoku game is fully functional without AI features.",
+            QMessageBox.StandardButton.Ok
+        )
+    
     def update_ai_status(self):
         """Update AI status display"""
         if config.has_valid_api_key():
@@ -838,6 +947,107 @@ class MainWindow(QMainWindow):
             self.ai_status.setText("API key not configured")
             self.ai_status.setStyleSheet("color: red; font-size: 10px;")
             self.ai = None
+    
+    def on_theme_changed(self, theme):
+        """Called when theme changes"""
+        self.apply_theme()
+    
+    def apply_theme(self):
+        """Apply current theme to all UI elements"""
+        theme = self.theme_manager.get_current_theme()
+        
+        # Apply main window and dialog background
+        self.setStyleSheet(f"""
+            QMainWindow {{
+                background-color: {theme.main_background};
+                color: {theme.dialog_text};
+            }}
+            QDialog {{
+                background-color: {theme.dialog_background};
+                color: {theme.dialog_text};
+            }}
+            QMenuBar {{
+                background-color: {theme.menu_background};
+                color: {theme.menu_text};
+            }}
+            QMenuBar::item {{
+                background-color: {theme.menu_background};
+                color: {theme.menu_text};
+            }}
+            QMenuBar::item:selected {{
+                background-color: {theme.button_hover};
+                color: {theme.button_text};
+            }}
+            QMenu {{
+                background-color: {theme.menu_background};
+                color: {theme.menu_text};
+                border: 1px solid {theme.input_border};
+            }}
+            QMenu::item {{
+                background-color: {theme.menu_background};
+                color: {theme.menu_text};
+                padding: 5px 20px;
+            }}
+            QMenu::item:selected {{
+                background-color: {theme.button_hover};
+                color: {theme.button_text};
+            }}
+        """)
+        
+        # Apply widget backgrounds
+        self.sudoku_widget.setStyleSheet(f"""
+            QWidget {{
+                background-color: {theme.widget_background};
+                border: 3px solid {theme.border_thick};
+            }}
+        """)
+        
+        # Update AI widget styling
+        self.ai_widget.setStyleSheet(f"""
+            QWidget {{
+                background-color: {theme.widget_background};
+                color: {theme.ai_label};
+            }}
+            QLabel {{
+                color: {theme.ai_label};
+            }}
+            QPushButton {{
+                background-color: {theme.button_background};
+                color: {theme.button_text};
+                border: 1px solid {theme.input_border};
+                padding: 5px;
+                border-radius: 3px;
+            }}
+            QPushButton:hover {{
+                background-color: {theme.button_hover};
+            }}
+            QTextEdit {{
+                background-color: {theme.input_background};
+                color: {theme.input_text};
+                border: 1px solid {theme.input_border};
+            }}
+            QLineEdit {{
+                background-color: {theme.input_background};
+                color: {theme.input_text};
+                border: 1px solid {theme.input_border};
+            }}
+        """)
+        
+        # Update AI status colors based on current status
+        status_text = self.ai_status.text()
+        if "ready" in status_text.lower():
+            self.ai_status.setStyleSheet(f"color: {theme.ai_status_success}; font-size: 10px;")
+        elif "error" in status_text.lower() or "required" in status_text.lower():
+            self.ai_status.setStyleSheet(f"color: {theme.ai_status_error}; font-size: 10px;")
+        elif "not available" in status_text.lower() or "warning" in status_text.lower():
+            self.ai_status.setStyleSheet(f"color: {theme.ai_status_warning}; font-size: 10px;")
+        else:
+            self.ai_status.setStyleSheet(f"color: {theme.ai_status_normal}; font-size: 10px;")
+        
+        # Update all cells
+        for row in self.cells:
+            for cell in row:
+                cell.update_style()
 
 if __name__ == '__main__':
     app = QApplication(sys.argv)

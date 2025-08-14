@@ -1,0 +1,7 @@
+# Minimal dependencies for core Sudoku functionality
+PyQt6
+py-sudoku
+python-dotenv
+random
+# Build dependencies
+pyinstaller

@@ -1,6 +1,6 @@
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
                              QLineEdit, QPushButton, QTextEdit, QTabWidget,
-                             QWidget, QMessageBox, QCheckBox)
+                             QWidget, QMessageBox, QCheckBox, QComboBox)
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 from config import config
@@ -8,30 +8,40 @@ from config import config
 class SettingsDialog(QDialog):
     """Settings dialog for configuring API keys and other preferences"""
     
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, theme_manager=None):
         super().__init__(parent)
+        self.theme_manager = theme_manager
         self.setWindowTitle("Super Sudoku Settings")
         self.setModal(True)
-        self.setFixedSize(500, 400)
+        self.setFixedSize(500, 450)
         self.setup_ui()
         self.load_current_settings()
+        self.apply_theme()
+        
+        # Connect tab change to update button text
+        self.tab_widget.currentChanged.connect(self.update_save_button_text)
+        self.update_save_button_text()
     
     def setup_ui(self):
         """Set up the user interface"""
         layout = QVBoxLayout()
         
         # Create tab widget
-        tab_widget = QTabWidget()
+        self.tab_widget = QTabWidget()
         
         # API Configuration tab
         api_tab = self.create_api_tab()
-        tab_widget.addTab(api_tab, "API Configuration")
+        self.tab_widget.addTab(api_tab, "API Configuration")
+        
+        # Appearance tab
+        appearance_tab = self.create_appearance_tab()
+        self.tab_widget.addTab(appearance_tab, "Appearance")
         
         # About tab
         about_tab = self.create_about_tab()
-        tab_widget.addTab(about_tab, "About")
+        self.tab_widget.addTab(about_tab, "About")
         
-        layout.addWidget(tab_widget)
+        layout.addWidget(self.tab_widget)
         
         # Buttons
         button_layout = QHBoxLayout()
@@ -42,10 +52,10 @@ class SettingsDialog(QDialog):
         
         button_layout.addStretch()
         
-        save_button = QPushButton("Save")
-        save_button.clicked.connect(self.save_settings)
-        save_button.setDefault(True)
-        button_layout.addWidget(save_button)
+        self.save_button = QPushButton("Save")
+        self.save_button.clicked.connect(self.save_settings)
+        self.save_button.setDefault(True)
+        button_layout.addWidget(self.save_button)
         
         cancel_button = QPushButton("Cancel")
         cancel_button.clicked.connect(self.reject)
@@ -73,7 +83,7 @@ class SettingsDialog(QDialog):
             "You can get one from: https://platform.openai.com/api-keys"
         )
         desc.setWordWrap(True)
-        desc.setStyleSheet("color: #666; margin-bottom: 10px;")
+        desc.setObjectName("api_desc")
         layout.addWidget(desc)
         
         # API Key input
@@ -102,11 +112,50 @@ class SettingsDialog(QDialog):
         )
         info_label = QLabel(info_text)
         info_label.setWordWrap(True)
-        info_label.setStyleSheet(
-            "background-color: #e3f2fd; padding: 10px; border-radius: 5px; "
-            "border: 1px solid #90caf9; margin-top: 10px;"
-        )
+        info_label.setObjectName("api_info")
         layout.addWidget(info_label)
+        
+        layout.addStretch()
+        widget.setLayout(layout)
+        return widget
+    
+    def create_appearance_tab(self):
+        """Create the appearance tab"""
+        widget = QWidget()
+        layout = QVBoxLayout()
+        
+        # Theme selection
+        theme_label = QLabel("Theme:")
+        theme_label.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+        layout.addWidget(theme_label)
+        
+        self.theme_combo = QComboBox()
+        if self.theme_manager:
+            themes = self.theme_manager.get_available_themes()
+            for theme_key, theme_name in themes.items():
+                self.theme_combo.addItem(theme_name, theme_key)
+            # Connect to preview theme changes
+            self.theme_combo.currentTextChanged.connect(self.preview_theme)
+        layout.addWidget(self.theme_combo)
+        
+        # Theme description
+        theme_desc = QLabel("Choose a color scheme for the application interface.")
+        theme_desc.setWordWrap(True)
+        theme_desc.setObjectName("theme_desc")
+        layout.addWidget(theme_desc)
+        
+        # Theme preview info
+        preview_info = QLabel("""
+<b>Theme Features:</b><br>
+• Changes background colors<br>
+• Updates cell and text colors<br>
+• Adjusts success/error overlay colors<br>
+• Modifies AI chat interface colors<br>
+• Updates button and input field styling
+        """)
+        preview_info.setWordWrap(True)
+        preview_info.setObjectName("preview_info")
+        layout.addWidget(preview_info)
         
         layout.addStretch()
         widget.setLayout(layout)
@@ -129,7 +178,7 @@ class SettingsDialog(QDialog):
         # Version info
         version_label = QLabel("Version 1.0.0")
         version_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        version_label.setStyleSheet("color: #666; margin-bottom: 20px;")
+        version_label.setObjectName("version_label")
         layout.addWidget(version_label)
         
         # Description
@@ -174,6 +223,14 @@ class SettingsDialog(QDialog):
         else:
             self.status_label.setText("⚠ No API key configured - AI features disabled")
             self.status_label.setStyleSheet("color: orange; margin-top: 10px;")
+        
+        # Load theme setting
+        if self.theme_manager and hasattr(self, 'theme_combo'):
+            current_theme = self.theme_manager.get_current_theme_name()
+            for i in range(self.theme_combo.count()):
+                if self.theme_combo.itemData(i) == current_theme:
+                    self.theme_combo.setCurrentIndex(i)
+                    break
     
     def test_api_key(self):
         """Test the API key validity"""
@@ -198,13 +255,24 @@ class SettingsDialog(QDialog):
         )
     
     def save_settings(self):
-        """Save the settings"""
+        """Save settings for the current tab only"""
+        current_tab_index = self.tab_widget.currentIndex()
+        
+        if current_tab_index == 0:  # API Configuration tab
+            self.save_api_settings()
+        elif current_tab_index == 1:  # Appearance tab
+            self.save_appearance_settings()
+        else:  # About tab (index 2) has no settings to save
+            self.accept()  # Just close dialog
+    
+    def save_api_settings(self):
+        """Save API configuration settings"""
         api_key = self.api_key_input.text().strip()
         
         if api_key:
             if not api_key.startswith('sk-'):
                 reply = QMessageBox.question(
-                    self, "Save Settings",
+                    self, "Save API Settings",
                     "The API key doesn't appear to follow OpenAI's format (starting with 'sk-'). "
                     "Are you sure you want to save it?",
                     QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
@@ -214,13 +282,187 @@ class SettingsDialog(QDialog):
                     return
             
             config.set_openai_api_key(api_key)
-            QMessageBox.information(self, "Settings Saved", "API key has been saved successfully!")
+            QMessageBox.information(self, "API Settings Saved", "API key has been saved successfully!")
         else:
             # Clear the API key
             config.set_openai_api_key("")
-            QMessageBox.information(self, "Settings Saved", "API key has been cleared.")
+            QMessageBox.information(self, "API Settings Saved", "API key has been cleared.")
         
-        self.accept()
+        self.accept()  # Close dialog after successful save
+    
+    def save_appearance_settings(self):
+        """Save appearance settings"""
+        if self.theme_manager and hasattr(self, 'theme_combo'):
+            selected_theme = self.theme_combo.currentData()
+            if selected_theme:
+                self.theme_manager.set_theme(selected_theme)
+                QMessageBox.information(self, "Appearance Settings Saved", 
+                                      f"Theme has been changed to {self.theme_combo.currentText()}!")
+            else:
+                QMessageBox.information(self, "Appearance Settings", "No theme changes to save.")
+        
+        self.accept()  # Close dialog after successful save
+    
+    def preview_theme(self):
+        """Preview theme change in dialog"""
+        if not self.theme_manager or not hasattr(self, 'theme_combo'):
+            return
+        
+        selected_theme = self.theme_combo.currentData()
+        if selected_theme:
+            # Temporarily change theme for preview
+            old_theme = self.theme_manager.get_current_theme_name()
+            self.theme_manager._current_theme = self.theme_manager.THEMES[selected_theme] if hasattr(self.theme_manager, 'THEMES') else None
+            if not self.theme_manager._current_theme:
+                from themes import THEMES
+                self.theme_manager._current_theme = THEMES[selected_theme]
+            
+            # Apply the theme to this dialog
+            self.apply_theme()
+    
+    def update_save_button_text(self):
+        """Update save button text based on current tab"""
+        current_tab_index = self.tab_widget.currentIndex()
+        
+        if current_tab_index == 0:  # API Configuration tab
+            self.save_button.setText("Save API Settings")
+            self.test_button.setVisible(True)
+        elif current_tab_index == 1:  # Appearance tab  
+            self.save_button.setText("Save Theme")
+            self.test_button.setVisible(False)
+        else:  # About tab
+            self.save_button.setText("Close")
+            self.test_button.setVisible(False)
+    
+    def apply_theme(self):
+        """Apply current theme to dialog"""
+        if not self.theme_manager:
+            return
+            
+        theme = self.theme_manager.get_current_theme()
+        
+        # Apply dialog styling
+        self.setStyleSheet(f"""
+            QDialog {{
+                background-color: {theme.dialog_background};
+                color: {theme.dialog_text};
+            }}
+            QLabel {{
+                color: {theme.dialog_text};
+            }}
+            QPushButton {{
+                background-color: {theme.button_background};
+                color: {theme.button_text};
+                border: 1px solid {theme.input_border};
+                padding: 8px 16px;
+                border-radius: 4px;
+            }}
+            QPushButton:hover {{
+                background-color: {theme.button_hover};
+            }}
+            QPushButton:default {{
+                border: 2px solid {theme.ai_status_success};
+            }}
+            QLineEdit {{
+                background-color: {theme.input_background};
+                color: {theme.input_text};
+                border: 1px solid {theme.input_border};
+                padding: 5px;
+                border-radius: 3px;
+            }}
+            QTextEdit {{
+                background-color: {theme.input_background};
+                color: {theme.input_text};
+                border: 1px solid {theme.input_border};
+                border-radius: 3px;
+            }}
+            QComboBox {{
+                background-color: {theme.input_background};
+                color: {theme.input_text};
+                border: 1px solid {theme.input_border};
+                padding: 8px 12px;
+                border-radius: 3px;
+                min-height: 20px;
+            }}
+            QComboBox::drop-down {{
+                subcontrol-origin: padding;
+                subcontrol-position: top right;
+                width: 20px;
+                border-left: 1px solid {theme.input_border};
+                background-color: {theme.button_background};
+            }}
+            QComboBox::down-arrow {{
+                image: none;
+                border-left: 4px solid transparent;
+                border-right: 4px solid transparent;
+                border-top: 6px solid {theme.input_text};
+                width: 0px;
+                height: 0px;
+            }}
+            QComboBox QAbstractItemView {{
+                background-color: {theme.input_background};
+                color: {theme.input_text};
+                border: 1px solid {theme.input_border};
+                selection-background-color: {theme.cell_selected};
+                selection-color: {theme.text_selected};
+                outline: none;
+            }}
+            QComboBox QAbstractItemView::item {{
+                padding: 8px;
+                border: none;
+            }}
+            QComboBox QAbstractItemView::item:selected {{
+                background-color: {theme.cell_selected};
+                color: {theme.text_selected};
+            }}
+            QComboBox QAbstractItemView::item:hover {{
+                background-color: {theme.button_hover};
+                color: {theme.button_text};
+            }}
+            QTabWidget::pane {{
+                background-color: {theme.dialog_background};
+                border: 1px solid {theme.input_border};
+            }}
+            QTabBar::tab {{
+                background-color: {theme.button_background};
+                color: {theme.button_text};
+                padding: 8px 16px;
+                border: 1px solid {theme.input_border};
+                border-bottom: none;
+            }}
+            QTabBar::tab:selected {{
+                background-color: {theme.dialog_background};
+                border-bottom: 1px solid {theme.dialog_background};
+            }}
+            QLabel#theme_desc {{
+                color: {theme.ai_status_normal};
+                margin-bottom: 20px;
+            }}
+            QLabel#preview_info {{
+                background-color: {theme.input_background};
+                color: {theme.input_text};
+                padding: 10px;
+                border-radius: 5px;
+                border: 1px solid {theme.input_border};
+                margin-top: 10px;
+            }}
+            QLabel#api_desc {{
+                color: {theme.ai_status_normal};
+                margin-bottom: 10px;
+            }}
+            QLabel#version_label {{
+                color: {theme.ai_status_normal};
+                margin-bottom: 20px;
+            }}
+            QLabel#api_info {{
+                background-color: {theme.cell_selected};
+                color: {theme.text_selected};
+                padding: 10px;
+                border-radius: 5px;
+                border: 1px solid {theme.input_border};
+                margin-top: 10px;
+            }}
+        """)
     
     @staticmethod
     def show_settings(parent=None):

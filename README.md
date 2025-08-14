@@ -71,6 +71,9 @@ To use Arlo, the AI assistant:
    - Type questions in the chat box
    - Arlo will analyze your puzzle and provide helpful guidance
 
+#### Additional Notes
+   - Arlo runs in your local environment
+   - This means that some of the libraries that are required to allow Arlo to pull from a knowledge source need to be installed in order for Arlo to function
 ##  How to Play
 
 ### Basic Controls

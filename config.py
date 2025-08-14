@@ -95,6 +95,17 @@ class Config:
         """Check if a valid API key is available"""
         api_key = self.get_openai_api_key()
         return api_key is not None and len(api_key.strip()) > 0
+    
+    def get_setting(self, key, default=None):
+        """Get a general setting from config"""
+        config_data = self.load_config()
+        return config_data.get(key, default)
+    
+    def set_setting(self, key, value):
+        """Set a general setting in config"""
+        config_data = self.load_config()
+        config_data[key] = value
+        self.save_config(config_data)
 
 # Global config instance
 config = Config()

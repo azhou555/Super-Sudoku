@@ -1,6 +1,6 @@
 # Core application dependencies
 PyQt6
-python-sudoku
+py-sudoku
 python-dotenv
 
 # AI/LangChain dependencies  

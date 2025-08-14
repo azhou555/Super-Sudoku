@@ -1,8 +1,12 @@
 .env
 .How-to-Solve-Sudoku.pdf
-__pycache__
-build
-dist
+/__pycache__
+/build
+/dist
 helper.ipynb
 .idea
-.venv
+
+/.venv
+build_optimized.py
+SuperSudoku.spec
+SuperSudoku_macO.spec

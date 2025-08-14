@@ -6,7 +6,7 @@ class Cell (QWidget):
     cellSelected = pyqtSignal(int, int)
     cellRightClicked = pyqtSignal(int, int)
     
-    def __init__(self, num, row=0, col=0, is_given=True):
+    def __init__(self, num, row=0, col=0, is_given=True, theme_manager=None):
         super().__init__()
         self.selected = False
         self.row = row
@@ -16,6 +16,7 @@ class Cell (QWidget):
         self.has_error = False
         self.is_highlighted = False  # For number highlighting
         self.is_hint = False  # For AI hint cells
+        self.theme_manager = theme_manager
         
         layout = QVBoxLayout()
         layout.setContentsMargins(0, 0, 0, 0)
@@ -43,34 +44,51 @@ class Cell (QWidget):
     
     def get_border_style(self):
         """Get border style based on position in 3x3 grid"""
-        # Thick borders for outer edges of 3x3 boxes
-        top = "2px" if self.row % 3 == 0 else "0.5px"
-        bottom = "2px" if self.row % 3 == 2 else "0.5px" 
-        left = "2px" if self.col % 3 == 0 else "0.5px"
-        right = "2px" if self.col % 3 == 2 else "0.5px"
+        # Get theme colors
+        if self.theme_manager:
+            theme = self.theme_manager.get_current_theme()
+            thick_color = theme.border_thick
+            thin_color = theme.border_thin
+        else:
+            thick_color = "#333"
+            thin_color = "#333"
         
-        return f"border-top: {top} solid #333; border-bottom: {bottom} solid #333; border-left: {left} solid #333; border-right: {right} solid #333;"
+        # Thick borders for outer edges of 3x3 boxes
+        top = f"2px solid {thick_color}" if self.row % 3 == 0 else f"0.5px solid {thin_color}"
+        bottom = f"2px solid {thick_color}" if self.row % 3 == 2 else f"0.5px solid {thin_color}" 
+        left = f"2px solid {thick_color}" if self.col % 3 == 0 else f"0.5px solid {thin_color}"
+        right = f"2px solid {thick_color}" if self.col % 3 == 2 else f"0.5px solid {thin_color}"
+        
+        return f"border-top: {top}; border-bottom: {bottom}; border-left: {left}; border-right: {right};"
     
     def update_style(self):
         """Update cell styling"""
         border_style = self.get_border_style()
         
+        # Get theme colors
+        if self.theme_manager:
+            theme = self.theme_manager.get_current_theme()
+        else:
+            # Fallback to default colors if no theme manager
+            from themes import THEMES
+            theme = THEMES['classic']
+        
         # Determine colors based on state
         if self.has_error:
-            bg_color = "#FFEBEE"  # Light red for errors
-            text_color = "#D32F2F"  # Red
+            bg_color = theme.cell_error
+            text_color = theme.text_error
         elif self.selected:
-            bg_color = "#E3F2FD"  # Light blue for selection
-            text_color = "#1976D2"  # Blue
+            bg_color = theme.cell_selected
+            text_color = theme.text_selected
         elif self.is_highlighted:
-            bg_color = "#FFF3E0"  # Light orange for number highlighting
-            text_color = "#F57C00"  # Orange
+            bg_color = theme.cell_highlighted
+            text_color = theme.text_highlighted
         elif self.is_hint:
-            bg_color = "#E8F5E8"  # Light green for AI hints
-            text_color = "#2E7D32"  # Green
+            bg_color = theme.cell_hint
+            text_color = theme.text_hint
         else:
-            bg_color = "white"
-            text_color = "#1976D2" if self.is_given else "#424242"  # Blue for given, gray for user
+            bg_color = theme.cell_normal
+            text_color = theme.text_given if self.is_given else theme.text_user
         
         style = f"""
             QWidget {{
