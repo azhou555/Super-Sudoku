@@ -929,12 +929,13 @@ class MainWindow(QMainWindow):
     
     def show_ai_unavailable_message(self):
         """Show message about AI dependencies not being available"""
-        QMessageBox.information(
-            self, "AI Features Unavailable",
-            "AI features require additional dependencies that are not included in this build.\n\n"
-            "The core Sudoku game is fully functional without AI features.",
-            QMessageBox.StandardButton.Ok
-        )
+        msgbox = QMessageBox(self)
+        msgbox.setWindowTitle("AI Features Unavailable")
+        msgbox.setText("AI features require additional dependencies that are not included in this build.\n\n"
+                      "The core Sudoku game is fully functional without AI features.")
+        msgbox.setIcon(QMessageBox.Icon.Information)
+        msgbox.setStyleSheet("QMessageBox { color: black; }")
+        msgbox.exec()
     
     def update_ai_status(self):
         """Update AI status display"""

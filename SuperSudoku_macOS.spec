@@ -5,7 +5,12 @@ import os
 # Get the base directory
 base_dir = os.path.dirname(os.path.abspath(SPEC))
 
-datas = [(os.path.join(base_dir, 'solving_sudoku.pdf'), '.')]
+datas = [
+    (os.path.join(base_dir, 'solving_sudoku.pdf'), '.'),
+    (os.path.join(base_dir, 'install_ai_deps.py'), '.'),
+    (os.path.join(base_dir, 'install_ai_deps.bat'), '.'),
+    (os.path.join(base_dir, 'install_ai_deps.sh'), '.')
+]
 binaries = []
 hiddenimports = []  # AI libraries loaded dynamically when needed
 

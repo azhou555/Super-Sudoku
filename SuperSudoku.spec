@@ -1,7 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('C:\\Users\\alec1\\Coding Projects\\Super Sudoku\\solving_sudoku.pdf', '.')]
+datas = [
+    ('C:\\Users\\alec1\\Coding Projects\\Super Sudoku\\solving_sudoku.pdf', '.'),
+    ('C:\\Users\\alec1\\Coding Projects\\Super Sudoku\\install_ai_deps.py', '.'),
+    ('C:\\Users\\alec1\\Coding Projects\\Super Sudoku\\install_ai_deps.bat', '.'),
+    ('C:\\Users\\alec1\\Coding Projects\\Super Sudoku\\install_ai_deps.sh', '.')
+]
 binaries = []
 hiddenimports = []  # AI libraries loaded dynamically when needed
 # Only collect specific modules instead of everything
