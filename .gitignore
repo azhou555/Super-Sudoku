@@ -8,5 +8,3 @@ helper.ipynb
 
 /.venv
 build_optimized.py
-SuperSudoku.spec
-SuperSudoku_macO.spec
