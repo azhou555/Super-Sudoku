@@ -1,0 +1,15 @@
+Flask==3.0.0
+Flask-CORS==4.0.0
+Flask-Session==0.5.0
+redis==5.0.1
+python-dotenv==1.0.0
+py-sudoku==1.0.1
+
+# AI dependencies (optional) - compatible versions
+langchain==0.2.16
+langchain-community==0.2.16
+langchain-core==0.2.40
+langchain-openai==0.1.25
+langchain-text-splitters==0.2.4
+openai==1.45.0
+pypdf==4.2.0

@@ -11,6 +11,7 @@ from config import config
 from settings_dialog import SettingsDialog
 from themes import ThemeManager
 from difficulty_dialog import DifficultyDialog
+from api_service import api_service
 import threading
 
 class SuccessOverlay(QWidget):
@@ -187,6 +188,8 @@ class MainWindow(QMainWindow):
         self.ai = None  # Initialize AI lazily
         self.game_mode = "classic"  # "classic" or "autocheck"
         self.hint_cells = set()  # Track cells filled by AI hints
+        self.api_mode = config.get_api_mode()  # API mode preference
+        self.connection_status = "unknown"  # API connection status
         # Register for theme changes and apply initial theme
         self.theme_manager.register_theme_change_callback(self.on_theme_changed)
         
@@ -221,7 +224,8 @@ class MainWindow(QMainWindow):
         # Graphics overlay for celebrations
         self.graphics_overlay = None
         
-        # Initialize AI chatbot on startup
+        # Initialize API connection and AI
+        self.initialize_api_connection()
         self.initialize_ai()
     
     def on_window_resize(self, event):
@@ -668,29 +672,52 @@ class MainWindow(QMainWindow):
         widget.setMaximumWidth(600)
         return widget
     
-    def initialize_ai(self):
-        """Initialize AI model (lazy loading)"""
-        if not self.ai:
-            try:
-                # Check if API key is configured
-                if not config.has_valid_api_key():
-                    self.ai_status.setText("API key not configured")
-                    self.ai_status.setStyleSheet("color: red; font-size: 10px;")
-                    self.show_api_key_required_message()
-                    return
+    def initialize_api_connection(self):
+        """Initialize connection to Flask API"""
+        if not self.api_mode:
+            self.connection_status = "local_mode"
+            return
+        
+        # Test API connection
+        if api_service.test_connection():
+            self.connection_status = "connected"
+            # Create API session
+            if api_service.create_session():
+                # Load theme from API if available
+                api_theme = api_service.get_theme()
+                if api_theme and api_theme in self.theme_manager.get_available_themes():
+                    self.theme_manager.set_theme(api_theme)
                 
-                self.ai_status.setText("Initializing Arlo...")
+                # Load chat history from API
+                self.load_chat_history_from_api()
+            else:
+                self.connection_status = "session_failed"
+        else:
+            self.connection_status = "offline"
+
+    def initialize_ai(self):
+        """Initialize AI model with API fallback to local"""
+        ai_source = "none"
+        
+        # Try API mode first if enabled and connected
+        if self.api_mode and self.connection_status == "connected" and api_service.is_ai_available():
+            ai_source = "api"
+            self.ai_status.setText("Arlo ready (API)")
+            self.ai_status.setStyleSheet("color: green; font-size: 10px;")
+        # Fallback to local AI if API unavailable
+        elif config.has_valid_api_key():
+            try:
+                self.ai_status.setText("Initializing Arlo (local)...")
                 # Dynamic import to avoid loading AI libraries at startup
-                try:
-                    from model import SudokuAI
-                    self.ai = SudokuAI()
-                    self.ai_status.setText("Arlo ready")
-                except ImportError as e:
-                    self.ai_status.setText("AI dependencies not available")
-                    self.ai_status.setStyleSheet("color: orange; font-size: 10px;")
-                    self.show_ai_unavailable_message()
-                    return
+                from model import SudokuAI
+                self.ai = SudokuAI()
+                ai_source = "local"
+                self.ai_status.setText("Arlo ready (local)")
                 self.ai_status.setStyleSheet("color: green; font-size: 10px;")
+            except ImportError as e:
+                self.ai_status.setText("AI dependencies not available")
+                self.ai_status.setStyleSheet("color: orange; font-size: 10px;")
+                self.show_ai_unavailable_message()
             except Exception as e:
                 error_msg = str(e)
                 if "API key not configured" in error_msg:
@@ -700,12 +727,44 @@ class MainWindow(QMainWindow):
                 else:
                     self.ai_status.setText(f"Arlo Error: {error_msg}")
                     self.ai_status.setStyleSheet("color: red; font-size: 10px;")
+        else:
+            # No AI available
+            status_parts = []
+            if self.connection_status == "offline":
+                status_parts.append("Offline")
+            elif self.connection_status == "local_mode":
+                status_parts.append("Local mode")
+            else:
+                status_parts.append("Connected")
+            
+            if not config.has_valid_api_key():
+                status_parts.append("No API key")
+            
+            self.ai_status.setText(" • ".join(status_parts))
+            self.ai_status.setStyleSheet("color: gray; font-size: 10px;")
+        
+        # Update window title to show mode
+        base_title = "Super Sudoku"
+        if ai_source == "api":
+            self.setWindowTitle(f"{base_title} (API Mode)")
+        elif ai_source == "local":
+            self.setWindowTitle(f"{base_title} (Local AI)")
+        elif self.connection_status == "offline":
+            self.setWindowTitle(f"{base_title} (Offline)")
+        else:
+            self.setWindowTitle(base_title)
     
     def get_hint(self):
-        """Get a hint from Arlo"""
-        self.initialize_ai()
-        if not self.ai:
-            return
+        """Get a hint from Arlo (API or local)"""
+        # Check if we can use API
+        can_use_api = (self.api_mode and self.connection_status == "connected" 
+                      and api_service.is_ai_available())
+        can_use_local = self.ai is not None
+        
+        if not can_use_api and not can_use_local:
+            self.initialize_ai()  # Try to reinitialize
+            if not self.ai and not (self.api_mode and api_service.is_ai_available()):
+                return
             
         self.hint_button.setText("Getting hint...")
         self.hint_button.setEnabled(False)
@@ -715,27 +774,34 @@ class MainWindow(QMainWindow):
         
         # Run AI hint in separate thread with timeout
         def hint_worker():
-            import signal
             try:
-                # Set up timeout handling
-                def timeout_handler(signum, frame):
-                    raise TimeoutError("AI request timed out after 30 seconds")
-                
-                if hasattr(signal, 'SIGALRM'):  # Unix systems
-                    signal.signal(signal.SIGALRM, timeout_handler)
-                    signal.alarm(30)  # 30 second timeout
-                
-                hint_data = self.ai.get_hint_with_position(self._sudoku.board, self._solution.board)
-                
-                if hasattr(signal, 'SIGALRM'):
-                    signal.alarm(0)  # Cancel timeout
+                if can_use_api:
+                    # Use API for hint
+                    hint_response = api_service.get_hint()
+                    if hint_response and 'hint' in hint_response:
+                        hint_data = hint_response['hint']
+                        # Convert API response format to expected format
+                        if isinstance(hint_data, dict) and 'explanation' in hint_data:
+                            if 'row' in hint_data and 'col' in hint_data and 'value' in hint_data:
+                                formatted_hint = {
+                                    'row': hint_data['row'],
+                                    'col': hint_data['col'],
+                                    'value': hint_data['value'],
+                                    'explanation': hint_data['explanation']
+                                }
+                            else:
+                                formatted_hint = hint_data['explanation']
+                        else:
+                            formatted_hint = str(hint_data)
+                        self.hint_received.emit(formatted_hint)
+                    else:
+                        self.hint_error.emit("No hint received from API")
+                else:
+                    # Use local AI
+                    hint_data = self.ai.get_hint_with_position(self._sudoku.board, self._solution.board)
+                    self.hint_received.emit(hint_data)
                     
-                self.hint_received.emit(hint_data)
-            except TimeoutError:
-                self.hint_error.emit("Request timed out. Please try again.")
             except Exception as e:
-                if hasattr(signal, 'SIGALRM'):
-                    signal.alarm(0)  # Cancel timeout
                 self.hint_error.emit(str(e))
         
         thread = threading.Thread(target=hint_worker)
@@ -796,14 +862,20 @@ class MainWindow(QMainWindow):
         self.hint_button.setEnabled(True)
     
     def send_chat_message(self):
-        """Send a chat message to Arlo"""
+        """Send a chat message to Arlo (API or local)"""
         message = self.chat_input.toPlainText().strip()
         if not message:
             return
-            
-        self.initialize_ai()
-        if not self.ai:
-            return
+        
+        # Check if we can use API
+        can_use_api = (self.api_mode and self.connection_status == "connected" 
+                      and api_service.is_ai_available())
+        can_use_local = self.ai is not None
+        
+        if not can_use_api and not can_use_local:
+            self.initialize_ai()  # Try to reinitialize
+            if not self.ai and not (self.api_mode and api_service.is_ai_available()):
+                return
         
         self.chat_display.append(f"<b>You:</b> {message}")
         self.chat_input.clear()
@@ -812,8 +884,17 @@ class MainWindow(QMainWindow):
         # Run AI chat in separate thread
         def chat_worker():
             try:
-                response = self.ai.chat(message, self._sudoku.board, self._solution.board)
-                self.chat_response.emit(response)
+                if can_use_api:
+                    # Use API for chat
+                    response = api_service.send_chat_message(message)
+                    if response:
+                        self.chat_response.emit(response)
+                    else:
+                        self.chat_error.emit("No response from API")
+                else:
+                    # Use local AI
+                    response = self.ai.chat(message, self._sudoku.board, self._solution.board)
+                    self.chat_response.emit(response)
             except Exception as e:
                 self.chat_error.emit(str(e))
         
@@ -949,9 +1030,42 @@ class MainWindow(QMainWindow):
             self.ai_status.setStyleSheet("color: red; font-size: 10px;")
             self.ai = None
     
+    def load_chat_history_from_api(self):
+        """Load chat history from API"""
+        if not (self.api_mode and self.connection_status == "connected"):
+            return
+        
+        try:
+            chat_history = api_service.get_chat_history()
+            if chat_history:
+                # Clear current chat display
+                self.chat_display.clear()
+                
+                # Add historical messages
+                for msg in chat_history:
+                    role = msg.get('role', 'unknown')
+                    message = msg.get('message', '')
+                    
+                    if role == 'user':
+                        self.chat_display.append(f"<b>You:</b> {message}")
+                    elif role == 'assistant':
+                        formatted_response = self.markdown_to_html(message)
+                        self.chat_display.append(f"<b>Arlo:</b><br>{formatted_response}")
+                    elif role == 'system':
+                        self.chat_display.append(f"<i>{message}</i>")
+        except Exception as e:
+            print(f"Failed to load chat history: {e}")
+
     def on_theme_changed(self, theme):
         """Called when theme changes"""
         self.apply_theme()
+        
+        # Sync theme to API if connected
+        if self.api_mode and self.connection_status == "connected":
+            try:
+                api_service.set_theme(theme.name if hasattr(theme, 'name') else str(theme))
+            except Exception as e:
+                print(f"Failed to sync theme to API: {e}")
     
     def apply_theme(self):
         """Apply current theme to all UI elements"""

@@ -106,6 +106,22 @@ class Config:
         config_data = self.load_config()
         config_data[key] = value
         self.save_config(config_data)
+    
+    def get_api_base_url(self):
+        """Get Flask API base URL"""
+        return self.get_setting('api_base_url', 'http://localhost:5000/api')
+    
+    def set_api_base_url(self, url):
+        """Set Flask API base URL"""
+        self.set_setting('api_base_url', url)
+    
+    def get_api_mode(self):
+        """Get API mode preference (True for API mode, False for local mode)"""
+        return self.get_setting('api_mode', True)  # Default to API mode
+    
+    def set_api_mode(self, enabled):
+        """Set API mode preference"""
+        self.set_setting('api_mode', enabled)
 
 # Global config instance
 config = Config()

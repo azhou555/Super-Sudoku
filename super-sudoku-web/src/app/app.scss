@@ -1,0 +1,293 @@
+// Global app styles using CSS custom properties for theming
+.app-container {
+  min-height: 100vh;
+  background-color: var(--main-background);
+  color: var(--dialog-text);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  display: flex;
+  flex-direction: column;
+}
+
+// Menu Bar
+.menu-bar {
+  background-color: var(--menu-background);
+  color: var(--menu-text);
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--border-thin);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+
+  h1 {
+    margin: 0;
+    font-size: 24px;
+    font-weight: bold;
+    color: var(--menu-text);
+  }
+
+  .menu-section {
+    display: flex;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .menu-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    label {
+      font-weight: 500;
+      margin-right: 8px;
+    }
+
+    button {
+      padding: 6px 12px;
+      border: 1px solid var(--input-border);
+      border-radius: 4px;
+      background-color: var(--button-background);
+      color: var(--button-text);
+      cursor: pointer;
+      font-weight: 500;
+      transition: all 0.2s;
+
+      &:hover {
+        background-color: var(--button-hover);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      &.active {
+        background-color: var(--cell-selected);
+        color: var(--text-selected);
+        border-color: var(--border-thick);
+      }
+    }
+
+    select {
+      padding: 6px 8px;
+      border: 1px solid var(--input-border);
+      border-radius: 4px;
+      background-color: var(--input-background);
+      color: var(--input-text);
+      cursor: pointer;
+
+      &:focus {
+        outline: none;
+        border-color: var(--border-thick);
+      }
+    }
+  }
+}
+
+// Main Content
+.main-content {
+  flex: 1;
+  display: flex;
+  gap: 20px;
+  padding: 20px;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: 0;
+
+  @media (max-width: 1200px) {
+    flex-direction: column;
+    align-items: center;
+  }
+}
+
+// Sudoku Section
+.sudoku-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  position: relative;
+
+  .loading-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: rgba(0,0,0,0.5);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+    border-radius: 8px;
+
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 4px solid var(--border-thin);
+      border-top: 4px solid var(--border-thick);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 12px;
+    }
+
+    p {
+      color: white;
+      font-size: 16px;
+      margin: 0;
+    }
+  }
+
+  @keyframes spin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+}
+
+// Number Panel
+.number-panel {
+  background-color: var(--widget-background);
+  border: 2px solid var(--border-thick);
+  border-radius: 8px;
+  padding: 16px;
+  min-width: 300px;
+
+  h4 {
+    margin: 0 0 12px 0;
+    color: var(--dialog-text);
+    text-align: center;
+  }
+
+  .number-buttons {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+
+    .number-button {
+      width: 50px;
+      height: 50px;
+      border: 2px solid var(--border-thin);
+      border-radius: 6px;
+      background-color: var(--cell-normal);
+      color: var(--text-user);
+      font-size: 18px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+
+      &:hover {
+        border-color: var(--border-thick);
+        background-color: var(--cell-highlighted);
+      }
+
+      &.selected {
+        background-color: var(--cell-selected);
+        color: var(--text-selected);
+        border-color: var(--border-thick);
+        box-shadow: inset 0 0 0 2px var(--border-thick);
+      }
+
+      &.clear {
+        background-color: var(--cell-error);
+        color: var(--text-error);
+        font-size: 14px;
+        font-weight: 500;
+        grid-column: span 2;
+      }
+    }
+  }
+}
+
+// AI Section
+.ai-section {
+  flex: 1;
+  max-width: 500px;
+  min-width: 400px;
+  height: 600px;
+
+  @media (max-width: 1200px) {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    height: 500px;
+  }
+}
+
+// Status Bar
+.status-bar {
+  background-color: var(--menu-background);
+  color: var(--menu-text);
+  padding: 8px 20px;
+  border-top: 1px solid var(--border-thin);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 14px;
+  min-height: 40px;
+}
+
+// Responsive Design
+@media (max-width: 768px) {
+  .menu-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+
+    .menu-section {
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+  }
+
+  .main-content {
+    padding: 12px;
+    gap: 16px;
+  }
+
+  .number-panel {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .ai-section {
+    min-width: 0;
+    height: 400px;
+  }
+
+  .status-bar {
+    flex-direction: column;
+    gap: 4px;
+    text-align: center;
+  }
+}
+
+// Scrollbar styling for webkit browsers
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--input-background);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-thin);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--border-thick);
+}
+
+// Focus outlines
+*:focus {
+  outline: 2px solid var(--cell-selected);
+  outline-offset: 2px;
+}

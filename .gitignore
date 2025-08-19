@@ -1,10 +1,73 @@
-.env
-.How-to-Solve-Sudoku.pdf
-/__pycache__
-/build
-/dist
-helper.ipynb
-.idea
+# Cross-Platform Super Sudoku .gitignore
 
-/.venv
-build_optimized.py
+# General
+.DS_Store
+.vscode/
+.idea/
+*.log
+*.tmp
+*.temp
+
+# Python (Desktop app)
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# Node.js (Web app)
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.npm
+.yarn-integrity
+
+# Angular
+dist/
+tmp/
+out-tsc/
+.angular/
+
+# iOS/Xcode
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+DerivedData/
+*.ipa
+*.dSYM.zip
+*.dSYM
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# API/Backend
+*.sqlite
+*.db
+redis.conf
+
+# Config files with sensitive data
+config/api_config.json
+config/config.json
+
+/flask_api/.env
+/flask_api/.env.example

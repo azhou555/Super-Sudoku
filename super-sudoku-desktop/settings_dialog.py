@@ -1,9 +1,11 @@
 from PyQt6.QtWidgets import (QDialog, QVBoxLayout, QHBoxLayout, QLabel, 
                              QLineEdit, QPushButton, QTextEdit, QTabWidget,
-                             QWidget, QMessageBox, QCheckBox, QComboBox)
+                             QWidget, QMessageBox, QCheckBox, QComboBox,
+                             QGroupBox, QRadioButton)
 from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QFont
 from config import config
+from api_service import api_service
 
 class SettingsDialog(QDialog):
     """Settings dialog for configuring API keys and other preferences"""
@@ -13,7 +15,7 @@ class SettingsDialog(QDialog):
         self.theme_manager = theme_manager
         self.setWindowTitle("Super Sudoku Settings")
         self.setModal(True)
-        self.setFixedSize(500, 450)
+        self.setFixedSize(550, 500)
         self.setup_ui()
         self.load_current_settings()
         self.apply_theme()
@@ -69,31 +71,66 @@ class SettingsDialog(QDialog):
         widget = QWidget()
         layout = QVBoxLayout()
         
-        # Title
-        title = QLabel("OpenAI API Configuration")
-        title_font = QFont()
-        title_font.setBold(True)
-        title_font.setPointSize(12)
-        title.setFont(title_font)
-        layout.addWidget(title)
+        # Connection Mode
+        mode_group = QGroupBox("Connection Mode")
+        mode_layout = QVBoxLayout()
+        
+        self.api_mode_radio = QRadioButton("API Mode (Connect to Flask backend)")
+        self.local_mode_radio = QRadioButton("Local Mode (Standalone operation)")
+        
+        mode_layout.addWidget(self.api_mode_radio)
+        mode_layout.addWidget(self.local_mode_radio)
+        mode_group.setLayout(mode_layout)
+        layout.addWidget(mode_group)
+        
+        # API Configuration
+        api_group = QGroupBox("API Configuration")
+        api_layout = QVBoxLayout()
+        
+        # API URL input
+        api_url_label = QLabel("Flask API URL:")
+        api_layout.addWidget(api_url_label)
+        
+        self.api_url_input = QLineEdit()
+        self.api_url_input.setPlaceholderText("http://localhost:5000/api")
+        api_layout.addWidget(self.api_url_input)
+        
+        # API Test button
+        self.test_connection_button = QPushButton("Test API Connection")
+        self.test_connection_button.clicked.connect(self.test_api_connection)
+        api_layout.addWidget(self.test_connection_button)
+        
+        api_group.setLayout(api_layout)
+        layout.addWidget(api_group)
+        
+        # OpenAI Configuration
+        openai_group = QGroupBox("OpenAI Configuration (Local Mode)")
+        openai_layout = QVBoxLayout()
         
         # Description
         desc = QLabel(
-            "To use Arlo, the AI assistant, you need to provide your OpenAI API key.\n"
-            "You can get one from: https://platform.openai.com/api-keys"
+            "For local AI features, provide your OpenAI API key.\n"
+            "Get one from: https://platform.openai.com/api-keys"
         )
         desc.setWordWrap(True)
         desc.setObjectName("api_desc")
-        layout.addWidget(desc)
+        openai_layout.addWidget(desc)
         
         # API Key input
         api_key_label = QLabel("OpenAI API Key:")
-        layout.addWidget(api_key_label)
+        openai_layout.addWidget(api_key_label)
         
         self.api_key_input = QLineEdit()
         self.api_key_input.setPlaceholderText("sk-...")
         self.api_key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        layout.addWidget(self.api_key_input)
+        openai_layout.addWidget(self.api_key_input)
+        
+        openai_group.setLayout(openai_layout)
+        layout.addWidget(openai_group)
+        
+        # Connect radio button changes to enable/disable groups
+        self.api_mode_radio.toggled.connect(self.on_mode_changed)
+        self.local_mode_radio.toggled.connect(self.on_mode_changed)
         
         # Show/Hide API key checkbox
         self.show_key_checkbox = QCheckBox("Show API key")
@@ -215,6 +252,18 @@ class SettingsDialog(QDialog):
     
     def load_current_settings(self):
         """Load current settings into the dialog"""
+        # Load API configuration
+        api_mode = config.get_api_mode()
+        if api_mode:
+            self.api_mode_radio.setChecked(True)
+        else:
+            self.local_mode_radio.setChecked(True)
+        
+        # Load API URL
+        api_url = config.get_api_base_url()
+        self.api_url_input.setText(api_url)
+        
+        # Load OpenAI API key
         api_key = config.get_openai_api_key()
         if api_key:
             self.api_key_input.setText(api_key)
@@ -223,6 +272,9 @@ class SettingsDialog(QDialog):
         else:
             self.status_label.setText("⚠ No API key configured - AI features disabled")
             self.status_label.setStyleSheet("color: orange; margin-top: 10px;")
+        
+        # Update UI based on mode
+        self.on_mode_changed()
         
         # Load theme setting
         if self.theme_manager and hasattr(self, 'theme_combo'):
@@ -267,8 +319,19 @@ class SettingsDialog(QDialog):
     
     def save_api_settings(self):
         """Save API configuration settings"""
-        api_key = self.api_key_input.text().strip()
+        # Save connection mode
+        api_mode = self.api_mode_radio.isChecked()
+        config.set_api_mode(api_mode)
         
+        # Save API URL
+        api_url = self.api_url_input.text().strip()
+        if api_url:
+            config.set_api_base_url(api_url)
+            # Update the API service URL
+            api_service.base_url = api_url
+        
+        # Save OpenAI API key
+        api_key = self.api_key_input.text().strip()
         if api_key:
             if not api_key.startswith('sk-'):
                 reply = QMessageBox.question(
@@ -282,12 +345,11 @@ class SettingsDialog(QDialog):
                     return
             
             config.set_openai_api_key(api_key)
-            QMessageBox.information(self, "API Settings Saved", "API key has been saved successfully!")
         else:
             # Clear the API key
             config.set_openai_api_key("")
-            QMessageBox.information(self, "API Settings Saved", "API key has been cleared.")
         
+        QMessageBox.information(self, "API Settings Saved", "Settings have been saved successfully!")
         self.accept()  # Close dialog after successful save
     
     def save_appearance_settings(self):
@@ -333,6 +395,52 @@ class SettingsDialog(QDialog):
         else:  # About tab
             self.save_button.setText("Close")
             self.test_button.setVisible(False)
+    
+    def on_mode_changed(self):
+        """Handle mode selection changes"""
+        api_mode = self.api_mode_radio.isChecked()
+        
+        # Enable/disable API configuration based on mode
+        self.api_url_input.setEnabled(api_mode)
+        self.test_connection_button.setEnabled(api_mode)
+        
+        # Enable/disable OpenAI configuration based on mode
+        self.api_key_input.setEnabled(not api_mode or True)  # Allow both modes to configure
+    
+    def test_api_connection(self):
+        """Test connection to Flask API"""
+        api_url = self.api_url_input.text().strip()
+        if not api_url:
+            QMessageBox.warning(self, "Test Connection", "Please enter an API URL first.")
+            return
+        
+        # Temporarily update API service URL for testing
+        old_url = api_service.base_url
+        api_service.base_url = api_url
+        
+        # Test the connection
+        self.test_connection_button.setText("Testing...")
+        self.test_connection_button.setEnabled(False)
+        
+        if api_service.test_connection():
+            ai_status = "with AI features" if api_service.is_ai_available() else "without AI features"
+            QMessageBox.information(
+                self, "Connection Test", 
+                f"✓ Successfully connected to Flask API {ai_status}!"
+            )
+        else:
+            QMessageBox.warning(
+                self, "Connection Test", 
+                "✗ Failed to connect to Flask API. Please check:\n\n"
+                "• API URL is correct\n"
+                "• Flask API is running\n"
+                "• No firewall blocking connection"
+            )
+        
+        # Restore original URL and button state
+        api_service.base_url = old_url
+        self.test_connection_button.setText("Test API Connection")
+        self.test_connection_button.setEnabled(True)
     
     def apply_theme(self):
         """Apply current theme to dialog"""

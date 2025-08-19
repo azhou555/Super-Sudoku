@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(echo \"🧪 QUICK TEST COMMANDS\n\n# 1. Test Desktop App (Immediate)\ncd super-sudoku-desktop\npip install -r requirements_minimal.txt\npython app.py\n\n# 2. Test Flask API Backend  \ncd ../flask_api\npip install -r requirements.txt\n# Start Redis in separate terminal: redis-server\npython app.py\n\n# 3. Test Web App (needs API running)\ncd ../super-sudoku-web  \nnpm install\nnpm start\n# Open http://localhost:4200\n\n# 4. Test iOS App (needs API + Xcode)\ncd ../super-sudoku-ios\nopen SuperSudoku.xcodeproj\n# Build & Run in Xcode\n\n📋 TESTING ORDER:\n1. Desktop (standalone) ✅\n2. API Backend (for web/mobile) ✅  \n3. Web Application ✅\n4. iOS Application ✅\")"
+    ],
+    "deny": [],
+    "ask": []
+  }
+}
